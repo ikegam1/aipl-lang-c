@@ -30,6 +30,7 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 ./aipl examples/vars.aipl
 ./aipl examples/if.aipl
 ./aipl examples/loop.aipl
+./aipl examples/tetris.aipl
 ```
 
 ## Language
@@ -44,6 +45,8 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 | `i,N` | 整数 `N` をスタックに積む |
 | `s,name` | スタック先頭を変数 `name` に保存 |
 | `g,name` | 変数 `name` をスタックに積む |
+| `mset` | `addr value` をpopして、memory[addr] = value |
+| `mget` | `addr` をpopして、memory[addr] をpush |
 
 ### Arithmetic / compare
 
@@ -80,7 +83,9 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 | `dup` | スタック先頭を複製 |
 | `drop` | スタック先頭を破棄 |
 | `swap` | 上2つを交換 |
-| `out` | スタック先頭を出力 |
+| `out` | スタック先頭を数値として出力 |
+| `emit` | スタック先頭を文字コードとして1文字出力 |
+| `nl` | 改行を出力 |
 | `dump` | スタック全体を表示 |
 
 ## Design
@@ -90,9 +95,9 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 
 - 字句単位: `;` 区切りトークン
 - 実行モデル: スタックVM
-- 状態: スタック + 整数変数
+- 状態: スタック + 整数変数 + 汎用メモリ
 - 演算: 四則演算 + 比較
-- 出力: 数値出力
+- 出力: 数値出力 + 文字出力
 
 条件分岐・ラベル・ジャンプまで実装済みなので、ループを含む汎用的な処理を書けます。
 
@@ -111,3 +116,41 @@ g,sum;out;
 ```
 
 出力: `15`
+
+## Generic memory / text output example
+
+AIPL itself does not know anything about Tetris.
+The VM only provides generic memory and character output.
+
+```txt
+i,100;i,65;mset;
+i,100;mget;emit;nl;
+```
+
+This stores ASCII `A` in memory address `100`, reads it, and emits it.
+
+## Tetris example written in AIPL
+
+`examples/tetris.aipl` builds a 10x20 board in generic memory, writes block characters into cells, and renders the board with loops.
+There are no Tetris-specific VM tokens such as `spawn`, `rotate`, `drop`, or `lineclear`.
+
+```bash
+./aipl examples/tetris.aipl
+```
+
+Sample output:
+
+```txt
++----------+
+|..........|
+|..........|
+|....ss....|
+|...ss.....|
+...
+|........I.|
+|......L.I.|
+|...T..L.I.|
+|OOTTT.LLI.|
+|OO........|
++----------+
+```

@@ -5,7 +5,8 @@
 
 #define STACK_MAX 1024
 #define VAR_MAX 256
-#define TOKEN_MAX 4096
+#define MEM_MAX 65536
+#define TOKEN_MAX 8192
 #define NAME_MAX_LEN 32
 
 typedef struct {
@@ -23,6 +24,7 @@ typedef struct {
     long stack[STACK_MAX];
     int sp;
     Var vars[VAR_MAX];
+    long mem[MEM_MAX];
 } VM;
 
 static void vm_init(VM *vm) {
@@ -44,6 +46,14 @@ static int pop(VM *vm, long *out) {
         return 0;
     }
     *out = vm->stack[--vm->sp];
+    return 1;
+}
+
+static int mem_check(long addr) {
+    if (addr < 0 || addr >= MEM_MAX) {
+        fprintf(stderr, "memory address out of range: %ld\n", addr);
+        return 0;
+    }
     return 1;
 }
 
@@ -149,6 +159,14 @@ static int exec_program(VM *vm, Program *p) {
             Var *var = var_find(vm, tok + 2, 0);
             if (!var) { fprintf(stderr, "undefined var: %s\n", tok + 2); return 0; }
             if (!push(vm, var->value)) return 0;
+        } else if (strcmp(tok, "mget") == 0) {
+            long addr;
+            if (!pop(vm, &addr) || !mem_check(addr)) return 0;
+            if (!push(vm, vm->mem[addr])) return 0;
+        } else if (strcmp(tok, "mset") == 0) {
+            long value, addr;
+            if (!pop(vm, &value) || !pop(vm, &addr) || !mem_check(addr)) return 0;
+            vm->mem[addr] = value;
         } else if (strncmp(tok, "lb,", 3) == 0) {
             continue;
         } else if (strncmp(tok, "jmp,", 4) == 0) {
@@ -196,6 +214,12 @@ static int exec_program(VM *vm, Program *p) {
             long v;
             if (!pop(vm, &v)) return 0;
             printf("%ld\n", v);
+        } else if (strcmp(tok, "emit") == 0) {
+            long v;
+            if (!pop(vm, &v)) return 0;
+            putchar((unsigned char)v);
+        } else if (strcmp(tok, "nl") == 0) {
+            putchar('\n');
         } else if (strcmp(tok, "dump") == 0) {
             printf("stack[%d]", vm->sp);
             for (int i = 0; i < vm->sp; i++) printf(" %ld", vm->stack[i]);
