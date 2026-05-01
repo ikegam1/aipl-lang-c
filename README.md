@@ -28,11 +28,13 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 ```bash
 ./aipl examples/calc.aipl
 ./aipl examples/vars.aipl
+./aipl examples/if.aipl
+./aipl examples/loop.aipl
 ```
 
 ## Language
 
-区切りは `;` または改行です。空白は無視されます。
+区切りは `;` または改行です。前後の空白は無視されます。
 `#` から行末まではコメントです。
 
 ### Values
@@ -53,8 +55,23 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 | `div` | a / b |
 | `mod` | a % b |
 | `eq` | a == b |
+| `ne` | a != b |
 | `lt` | a < b |
+| `le` | a <= b |
 | `gt` | a > b |
+| `ge` | a >= b |
+| `and` | logical and |
+| `or` | logical or |
+| `not` | logical not |
+
+### Control flow
+
+| token | meaning |
+|---|---|
+| `lb,name` | ラベル定義 |
+| `jmp,name` | 無条件ジャンプ |
+| `jz,name` | スタック先頭が0ならジャンプ |
+| `jnz,name` | スタック先頭が0以外ならジャンプ |
 
 ### Stack / output
 
@@ -77,4 +94,20 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 - 演算: 四則演算 + 比較
 - 出力: 数値出力
 
-次に追加するなら、条件分岐・ラベル・ジャンプを入れると、より言語らしくなります。
+条件分岐・ラベル・ジャンプまで実装済みなので、ループを含む汎用的な処理を書けます。
+
+## Loop example
+
+```txt
+i,1;s,i;
+i,0;s,sum;
+lb,loop;
+g,i;i,5;le;jz,end;
+g,sum;g,i;add;s,sum;
+g,i;i,1;add;s,i;
+jmp,loop;
+lb,end;
+g,sum;out;
+```
+
+出力: `15`

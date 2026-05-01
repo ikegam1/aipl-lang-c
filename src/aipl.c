@@ -5,13 +5,19 @@
 
 #define STACK_MAX 1024
 #define VAR_MAX 256
-#define TOKEN_MAX 128
+#define TOKEN_MAX 4096
+#define NAME_MAX_LEN 32
 
 typedef struct {
-    char name[32];
+    char name[NAME_MAX_LEN];
     long value;
     int used;
 } Var;
+
+typedef struct {
+    char *tokens[TOKEN_MAX];
+    int count;
+} Program;
 
 typedef struct {
     long stack[STACK_MAX];
@@ -68,11 +74,38 @@ static void strip_comments(char *src) {
 }
 
 static void trim(char *s) {
-    char *w = s;
-    for (char *r = s; *r; r++) {
-        if (!isspace((unsigned char)*r)) *w++ = *r;
+    char *start = s;
+    while (isspace((unsigned char)*start)) start++;
+    if (start != s) memmove(s, start, strlen(start) + 1);
+
+    size_t n = strlen(s);
+    while (n > 0 && isspace((unsigned char)s[n - 1])) s[--n] = 0;
+}
+
+static int parse_program(char *src, Program *p) {
+    strip_comments(src);
+    memset(p, 0, sizeof(*p));
+    char *save = NULL;
+    for (char *tok = strtok_r(src, ";\n", &save); tok; tok = strtok_r(NULL, ";\n", &save)) {
+        trim(tok);
+        if (!tok[0]) continue;
+        if (p->count >= TOKEN_MAX) {
+            fprintf(stderr, "too many tokens\n");
+            return 0;
+        }
+        p->tokens[p->count++] = tok;
     }
-    *w = 0;
+    return 1;
+}
+
+static int find_label(Program *p, const char *name) {
+    char needle[NAME_MAX_LEN + 3];
+    snprintf(needle, sizeof(needle), "lb,%s", name);
+    for (int i = 0; i < p->count; i++) {
+        if (strcmp(p->tokens[i], needle) == 0) return i;
+    }
+    fprintf(stderr, "unknown label: %s\n", name);
+    return -1;
 }
 
 static int binop(VM *vm, const char *op) {
@@ -90,75 +123,85 @@ static int binop(VM *vm, const char *op) {
         return push(vm, a % b);
     }
     if (strcmp(op, "eq") == 0) return push(vm, a == b);
+    if (strcmp(op, "ne") == 0) return push(vm, a != b);
     if (strcmp(op, "lt") == 0) return push(vm, a < b);
+    if (strcmp(op, "le") == 0) return push(vm, a <= b);
     if (strcmp(op, "gt") == 0) return push(vm, a > b);
+    if (strcmp(op, "ge") == 0) return push(vm, a >= b);
+    if (strcmp(op, "and") == 0) return push(vm, a && b);
+    if (strcmp(op, "or") == 0) return push(vm, a || b);
     fprintf(stderr, "unknown binop: %s\n", op);
     return 0;
 }
 
-static int exec_token(VM *vm, char *tok) {
-    trim(tok);
-    if (!tok[0]) return 1;
+static int exec_program(VM *vm, Program *p) {
+    for (int ip = 0; ip < p->count; ip++) {
+        char *tok = p->tokens[ip];
 
-    if (strncmp(tok, "i,", 2) == 0) {
-        return push(vm, strtol(tok + 2, NULL, 10));
-    }
-    if (strncmp(tok, "s,", 2) == 0) {
-        long v;
-        Var *var = var_find(vm, tok + 2, 1);
-        if (!var || !pop(vm, &v)) return 0;
-        var->value = v;
-        return 1;
-    }
-    if (strncmp(tok, "g,", 2) == 0) {
-        Var *var = var_find(vm, tok + 2, 0);
-        if (!var) { fprintf(stderr, "undefined var: %s\n", tok + 2); return 0; }
-        return push(vm, var->value);
-    }
-    if (strcmp(tok, "add") == 0 || strcmp(tok, "sub") == 0 || strcmp(tok, "mul") == 0 ||
-        strcmp(tok, "div") == 0 || strcmp(tok, "mod") == 0 || strcmp(tok, "eq") == 0 ||
-        strcmp(tok, "lt") == 0 || strcmp(tok, "gt") == 0) {
-        return binop(vm, tok);
-    }
-    if (strcmp(tok, "dup") == 0) {
-        long v;
-        if (!pop(vm, &v)) return 0;
-        return push(vm, v) && push(vm, v);
-    }
-    if (strcmp(tok, "drop") == 0) {
-        long v;
-        return pop(vm, &v);
-    }
-    if (strcmp(tok, "swap") == 0) {
-        long a, b;
-        if (!pop(vm, &a) || !pop(vm, &b)) return 0;
-        return push(vm, a) && push(vm, b);
-    }
-    if (strcmp(tok, "out") == 0) {
-        long v;
-        if (!pop(vm, &v)) return 0;
-        printf("%ld\n", v);
-        return 1;
-    }
-    if (strcmp(tok, "dump") == 0) {
-        printf("stack[%d]", vm->sp);
-        for (int i = 0; i < vm->sp; i++) printf(" %ld", vm->stack[i]);
-        printf("\n");
-        return 1;
-    }
-
-    fprintf(stderr, "unknown token: %s\n", tok);
-    return 0;
-}
-
-static int run(VM *vm, char *src) {
-    strip_comments(src);
-    char *save = NULL;
-    int pos = 0;
-    for (char *tok = strtok_r(src, ";\n", &save); tok; tok = strtok_r(NULL, ";\n", &save)) {
-        pos++;
-        if (!exec_token(vm, tok)) {
-            fprintf(stderr, "failed at token %d: %s\n", pos, tok);
+        if (strncmp(tok, "i,", 2) == 0) {
+            if (!push(vm, strtol(tok + 2, NULL, 10))) return 0;
+        } else if (strncmp(tok, "s,", 2) == 0) {
+            long v;
+            Var *var = var_find(vm, tok + 2, 1);
+            if (!var || !pop(vm, &v)) return 0;
+            var->value = v;
+        } else if (strncmp(tok, "g,", 2) == 0) {
+            Var *var = var_find(vm, tok + 2, 0);
+            if (!var) { fprintf(stderr, "undefined var: %s\n", tok + 2); return 0; }
+            if (!push(vm, var->value)) return 0;
+        } else if (strncmp(tok, "lb,", 3) == 0) {
+            continue;
+        } else if (strncmp(tok, "jmp,", 4) == 0) {
+            int next = find_label(p, tok + 4);
+            if (next < 0) return 0;
+            ip = next;
+        } else if (strncmp(tok, "jz,", 3) == 0) {
+            long cond;
+            if (!pop(vm, &cond)) return 0;
+            if (cond == 0) {
+                int next = find_label(p, tok + 3);
+                if (next < 0) return 0;
+                ip = next;
+            }
+        } else if (strncmp(tok, "jnz,", 4) == 0) {
+            long cond;
+            if (!pop(vm, &cond)) return 0;
+            if (cond != 0) {
+                int next = find_label(p, tok + 4);
+                if (next < 0) return 0;
+                ip = next;
+            }
+        } else if (strcmp(tok, "add") == 0 || strcmp(tok, "sub") == 0 || strcmp(tok, "mul") == 0 ||
+                   strcmp(tok, "div") == 0 || strcmp(tok, "mod") == 0 || strcmp(tok, "eq") == 0 ||
+                   strcmp(tok, "ne") == 0 || strcmp(tok, "lt") == 0 || strcmp(tok, "le") == 0 ||
+                   strcmp(tok, "gt") == 0 || strcmp(tok, "ge") == 0 || strcmp(tok, "and") == 0 ||
+                   strcmp(tok, "or") == 0) {
+            if (!binop(vm, tok)) return 0;
+        } else if (strcmp(tok, "not") == 0) {
+            long v;
+            if (!pop(vm, &v)) return 0;
+            if (!push(vm, !v)) return 0;
+        } else if (strcmp(tok, "dup") == 0) {
+            long v;
+            if (!pop(vm, &v)) return 0;
+            if (!push(vm, v) || !push(vm, v)) return 0;
+        } else if (strcmp(tok, "drop") == 0) {
+            long v;
+            if (!pop(vm, &v)) return 0;
+        } else if (strcmp(tok, "swap") == 0) {
+            long a, b;
+            if (!pop(vm, &a) || !pop(vm, &b)) return 0;
+            if (!push(vm, a) || !push(vm, b)) return 0;
+        } else if (strcmp(tok, "out") == 0) {
+            long v;
+            if (!pop(vm, &v)) return 0;
+            printf("%ld\n", v);
+        } else if (strcmp(tok, "dump") == 0) {
+            printf("stack[%d]", vm->sp);
+            for (int i = 0; i < vm->sp; i++) printf(" %ld", vm->stack[i]);
+            printf("\n");
+        } else {
+            fprintf(stderr, "unknown token at %d: %s\n", ip + 1, tok);
             return 0;
         }
     }
@@ -186,9 +229,12 @@ int main(int argc, char **argv) {
     }
     char *src = read_file(argv[1]);
     if (!src) { perror(argv[1]); return 1; }
+
+    Program p;
     VM vm;
     vm_init(&vm);
-    int ok = run(&vm, src);
+
+    int ok = parse_program(src, &p) && exec_program(&vm, &p);
     free(src);
     return ok ? 0 : 1;
 }

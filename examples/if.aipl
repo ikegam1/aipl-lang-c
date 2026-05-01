@@ -1,0 +1,7 @@
+# if 10 > 3 then 1 else 0
+
+i,10;i,3;gt;jz,else;
+i,1;out;jmp,end;
+lb,else;
+i,0;out;
+lb,end;

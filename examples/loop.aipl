@@ -1,0 +1,14 @@
+# sum 1..5 = 15
+
+i,1;s,i;
+i,0;s,sum;
+
+lb,loop;
+g,i;i,5;le;jz,end;
+
+g,sum;g,i;add;s,sum;
+g,i;i,1;add;s,i;
+jmp,loop;
+
+lb,end;
+g,sum;out;
