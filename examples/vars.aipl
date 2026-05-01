@@ -1,0 +1,5 @@
+# x = 10; y = 5; print x * y + 2
+
+i,10;s,x;
+i,5;s,y;
+g,x;g,y;mul;i,2;add;out;

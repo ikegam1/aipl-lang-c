@@ -1,0 +1,4 @@
+# AIPL: AI-oriented tiny stack language
+# 10 + 20 * 3 = 70
+
+i,10;i,20;i,3;mul;add;out;
