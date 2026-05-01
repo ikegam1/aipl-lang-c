@@ -118,6 +118,25 @@ static int find_label(Program *p, const char *name) {
     return -1;
 }
 
+static void emit_utf8(long cp) {
+    if (cp < 0) return;
+    if (cp <= 0x7F) {
+        putchar((unsigned char)cp);
+    } else if (cp <= 0x7FF) {
+        putchar((unsigned char)(0xC0 | ((cp >> 6) & 0x1F)));
+        putchar((unsigned char)(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        putchar((unsigned char)(0xE0 | ((cp >> 12) & 0x0F)));
+        putchar((unsigned char)(0x80 | ((cp >> 6) & 0x3F)));
+        putchar((unsigned char)(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0x10FFFF) {
+        putchar((unsigned char)(0xF0 | ((cp >> 18) & 0x07)));
+        putchar((unsigned char)(0x80 | ((cp >> 12) & 0x3F)));
+        putchar((unsigned char)(0x80 | ((cp >> 6) & 0x3F)));
+        putchar((unsigned char)(0x80 | (cp & 0x3F)));
+    }
+}
+
 static int binop(VM *vm, const char *op) {
     long b, a;
     if (!pop(vm, &b) || !pop(vm, &a)) return 0;
@@ -149,7 +168,7 @@ static int exec_program(VM *vm, Program *p) {
         char *tok = p->tokens[ip];
 
         if (strncmp(tok, "i,", 2) == 0) {
-            if (!push(vm, strtol(tok + 2, NULL, 10))) return 0;
+            if (!push(vm, strtol(tok + 2, NULL, 0))) return 0;
         } else if (strncmp(tok, "s,", 2) == 0) {
             long v;
             Var *var = var_find(vm, tok + 2, 1);
@@ -218,6 +237,10 @@ static int exec_program(VM *vm, Program *p) {
             long v;
             if (!pop(vm, &v)) return 0;
             putchar((unsigned char)v);
+        } else if (strcmp(tok, "uc") == 0) {
+            long v;
+            if (!pop(vm, &v)) return 0;
+            emit_utf8(v);
         } else if (strcmp(tok, "nl") == 0) {
             putchar('\n');
         } else if (strcmp(tok, "dump") == 0) {

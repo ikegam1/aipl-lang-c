@@ -31,6 +31,7 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 ./aipl examples/if.aipl
 ./aipl examples/loop.aipl
 ./aipl examples/tetris.aipl
+./aipl examples/tetris_unicode.aipl
 ```
 
 ## Language
@@ -42,7 +43,7 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 
 | token | meaning |
 |---|---|
-| `i,N` | 整数 `N` をスタックに積む |
+| `i,N` | 整数 `N` をスタックに積む。`0x...` の16進数も可 |
 | `s,name` | スタック先頭を変数 `name` に保存 |
 | `g,name` | 変数 `name` をスタックに積む |
 | `mset` | `addr value` をpopして、memory[addr] = value |
@@ -84,7 +85,8 @@ cc -std=c11 -O2 -Wall -Wextra -o aipl src/aipl.c
 | `drop` | スタック先頭を破棄 |
 | `swap` | 上2つを交換 |
 | `out` | スタック先頭を数値として出力 |
-| `emit` | スタック先頭を文字コードとして1文字出力 |
+| `emit` | スタック先頭を1バイト文字として出力 |
+| `uc` | スタック先頭をUnicodeコードポイントとしてUTF-8出力 |
 | `nl` | 改行を出力 |
 | `dump` | スタック全体を表示 |
 
@@ -136,6 +138,7 @@ There are no Tetris-specific VM tokens such as `spawn`, `rotate`, `drop`, or `li
 
 ```bash
 ./aipl examples/tetris.aipl
+./aipl examples/tetris_unicode.aipl
 ```
 
 Sample output:
@@ -153,4 +156,32 @@ Sample output:
 |OOTTT.LLI.|
 |OO........|
 +----------+
+```
+
+## Unicode rendering example
+
+`uc` is generic Unicode output, not a Tetris-specific feature.
+It allows AIPL programs to render richer text UIs.
+
+```txt
+i,0x1F7E6;uc;nl;
+```
+
+Output:
+
+```txt
+🟦
+```
+
+`examples/tetris_unicode.aipl` uses only generic memory, branches, loops, and `uc` to render a clearer Tetris-like board:
+
+```txt
+⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
+⬜⬛⬛⬛⬛⬛⬛⬛⬛⬛⬛⬜
+⬜⬛⬛⬛⬛🟩🟩⬛⬛⬛⬛⬜
+⬜⬛⬛⬛🟩🟩⬛⬛⬛⬛⬛⬜
+...
+⬜🟨🟨🟪🟪🟪⬛🟧🟧🟦⬛⬜
+⬜🟨🟨⬛⬛⬛⬛⬛⬛⬛⬛⬜
+⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜
 ```
